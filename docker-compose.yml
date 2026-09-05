@@ -1,0 +1,99 @@
+services:
+  # --- Streaming backbone (Kafka-API compatible, single binary, easy local dev) ---
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.1.1
+    container_name: soc-redpanda
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=1G
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:29092,OUTSIDE://localhost:9092
+    ports:
+      - "9092:9092"
+      - "9644:9644"   # admin/metrics
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- Log / alert store ---
+  opensearch:
+    image: opensearchproject/opensearch:2.15.0
+    container_name: soc-opensearch
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true   # local dev only. Re-enable + configure TLS/auth before any real deployment.
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q '\"status\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.15.0
+    container_name: soc-osd
+    environment:
+      - OPENSEARCH_HOSTS=["http://opensearch:9200"]
+      - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
+    ports:
+      - "5601:5601"
+    depends_on:
+      - opensearch
+
+  # --- Relational store: users, cases, audit ---
+  postgres:
+    image: postgres:16
+    container_name: soc-postgres
+    environment:
+      - POSTGRES_USER=soc
+      - POSTGRES_PASSWORD=soc_dev_password
+      - POSTGRES_DB=soc_platform
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soc"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- Graph store: entities and relationships (added in Phase 2, running now so schema work can start early) ---
+  neo4j:
+    image: neo4j:5.22-community
+    container_name: soc-neo4j
+    environment:
+      - NEO4J_AUTH=neo4j/soc_dev_password
+      - NEO4J_PLUGINS=["graph-data-science"]
+    ports:
+      - "7474:7474"   # browser UI
+      - "7687:7687"   # bolt
+    volumes:
+      - neo4j_data:/data
+
+  # --- Normalization service: Kafka consumer -> ECS mapping -> OpenSearch writer ---
+  normalization:
+    build: ./normalization
+    container_name: soc-normalization
+    environment:
+      - KAFKA_BOOTSTRAP=redpanda:29092
+      - OPENSEARCH_HOST=http://opensearch:9200
+      - RAW_TOPIC=raw-logs
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redpanda
+      - opensearch
+
+volumes:
+  pg_data:
+  neo4j_data:
