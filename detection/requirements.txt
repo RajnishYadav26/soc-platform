@@ -1,0 +1,5 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+opensearch-py==2.7.1
+pysigma==1.5.0
+pysigma-backend-elasticsearch==2.1.1

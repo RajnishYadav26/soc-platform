@@ -15,7 +15,7 @@ import time
 from kafka import KafkaConsumer
 from opensearchpy import OpenSearch
 
-from .ecs_schema import map_sysmon_event
+from .ecs_schema import map_sysmon_event, map_mordor_event
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("normalization-consumer")
@@ -27,6 +27,7 @@ NORMALIZED_INDEX = "logs-normalized"
 
 SOURCE_MAPPERS = {
     "sysmon": map_sysmon_event,
+    "mordor": map_mordor_event,
     # add "zeek": map_zeek_event, "cloudtrail": map_cloudtrail_event, etc. as sources are added
 }
 
@@ -74,9 +75,17 @@ def run():
             log.error("Failed to normalize event: %s | raw=%s", e, raw)
             continue
 
-        doc = json.loads(event.json())
-        os_client.index(index=NORMALIZED_INDEX, body=doc)
-        log.info("Indexed event %s (%s/%s)", event.event_id, event.event_category, event.event_action)
+        if event is None:
+            # mapper explicitly declined this event (e.g. an EventID it doesn't
+            # handle yet, like Mordor's EventID 4103) - not an error, just skip
+            continue
+
+        try:
+            doc = json.loads(event.json())
+            os_client.index(index=NORMALIZED_INDEX, body=doc)
+            log.info("Indexed event %s (%s/%s)", event.event_id, event.event_category, event.event_action)
+        except Exception as e:  # noqa: BLE001 - one bad document must not kill the whole consumer
+            log.error("Failed to index event %s: %s", event.event_id, e)
 
 
 if __name__ == "__main__":

@@ -22,8 +22,15 @@ from datetime import datetime, timezone
 
 from kafka import KafkaProducer
 
-PROCESSES = ["powershell.exe", "cmd.exe", "explorer.exe", "svchost.exe", "chrome.exe", "mimikatz.exe"]
-PARENTS = ["explorer.exe", "services.exe", "wininit.exe"]
+PROCESSES = [
+    r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+    r"C:\Windows\System32\cmd.exe",
+    r"C:\Windows\explorer.exe",
+    r"C:\Windows\System32\svchost.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Users\Public\mimikatz.exe",
+]
+PARENTS = [r"C:\Windows\explorer.exe", r"C:\Windows\System32\services.exe", r"C:\Windows\System32\wininit.exe"]
 USERS = ["alice", "bob", "svc_backup", "admin"]
 HOSTS = ["WKSTN-01", "WKSTN-02", "SRV-DC01"]
 

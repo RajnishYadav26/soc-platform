@@ -1,0 +1,29 @@
+title: Process Spawned by Encoded PowerShell Launcher
+id: 8c8bcb4e-1111-4a3f-9a1e-000000000004
+status: experimental
+description: >
+    Detects any process launched by a parent PowerShell process whose own
+    command line contains an encoded command (-enc/-EncodedCommand). This
+    catches attacker tradecraft where a malicious PowerShell launcher spawns
+    a legitimate, signed binary (e.g. whoami.exe, rundll32.exe) as a child -
+    the child process itself often looks completely benign, so detecting on
+    process_name alone (as in encoded_powershell.yml) misses it.
+references:
+    - https://attack.mitre.org/techniques/T1059/001/
+author: SOC Platform
+date: 2026/09/09
+tags:
+    - attack.execution
+    - attack.t1059.001
+    - attack.defense_evasion
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        ParentImage|endswith: '\powershell.exe'
+        ParentCommandLine|contains: '-enc'
+    condition: selection
+falsepositives:
+    - Legitimate administrative scripts that use encoded commands and spawn child processes
+level: high
