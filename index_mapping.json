@@ -1,0 +1,18 @@
+{
+  "mappings": {
+    "properties": {
+      "raw": { "type": "object", "enabled": false },
+      "process_name": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 4096 } } },
+      "process_command_line": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 8192 } } },
+      "parent_process_name": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 4096 } } },
+      "parent_process_command_line": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 8192 } } },
+      "host_name": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } } },
+      "user_name": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } } },
+      "source_ip": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+      "destination_ip": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+      "protocol": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+      "file_path": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 4096 } } },
+      "file_hash_sha256": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } }
+    }
+  }
+}

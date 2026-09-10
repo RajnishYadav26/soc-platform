@@ -14,8 +14,9 @@ before the simpler version is trustworthy.
 """
 
 import glob
-import logging
+import logging 
 import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -37,6 +38,22 @@ POLL_INTERVAL_SECONDS = int(os.getenv("POLL_INTERVAL_SECONDS", "15"))
 
 def get_client() -> OpenSearch:
     return OpenSearch(hosts=[OPENSEARCH_HOST], use_ssl=False, verify_certs=False)
+
+def sanitize_query(query: str) -> str:
+    """
+    Defensive fix: in this environment, pySigma-backend-elasticsearch has
+    been observed to occasionally omit whitespace before a boolean operator
+    when joining multiple Sigma conditions - e.g. producing
+    "...exeAND parent_process..." instead of "...exe AND parent_process...".
+    This was confirmed reproducible in Docker but not in other environments
+    with byte-identical code and pinned dependency versions, so rather than
+    depend on upstream string-formatting behavior we don't control, we
+    guarantee correct spacing ourselves before the query is ever used.
+    """
+    query = re.sub(r'(?<=\S)(AND|OR|NOT)\b', r' \1', query)
+    query = re.sub(r'\b(AND|OR|NOT)(?=\S)', r'\1 ', query)
+    query = re.sub(r' {2,}', ' ', query)
+    return query
 
 
 def load_compiled_rules() -> list[dict]:
@@ -61,11 +78,11 @@ def load_compiled_rules() -> list[dict]:
                 "title": rule_obj.title,
                 "level": str(rule_obj.level) if rule_obj.level else "unknown",
                 "tags": [str(t) for t in rule_obj.tags] if rule_obj.tags else [],
-                "lucene_query": queries[0],
+                "lucene_query": sanitize_query(queries[0]),
                 "source_file": os.path.basename(path),
                 "last_run": None,  # populated as events are processed
             })
-            log.info("Loaded rule '%s' (%s) -> query: %s", rule_obj.title, rule_obj.id, queries[0])
+            log.info("Loaded rule '%s' (%s) -> query: %s", rule_obj.title, rule_obj.id, compiled[-1]["lucene_query"])
         except Exception as e:  # noqa: BLE001 - one bad rule file shouldn't crash the engine
             log.error("Failed to compile rule at %s: %s", path, e)
 

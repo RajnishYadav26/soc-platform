@@ -1,0 +1,7 @@
+{
+  "query": {
+    "query_string": {
+      "query": "parent_process_name.keyword:*\\\\powershell.exe AND parent_process_command_line.keyword:*-enc*"
+    }
+  }
+}
