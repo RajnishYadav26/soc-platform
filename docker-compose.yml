@@ -106,6 +106,22 @@ services:
     depends_on:
       - opensearch
 
+  graph:
+    build: ./graph
+    container_name: soc-graph
+    environment:
+      - OPENSEARCH_HOST=http://opensearch:9200
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=soc_dev_password
+      - POLL_INTERVAL_SECONDS=20
+    ports:
+      - "8002:8002"
+    depends_on:
+      - opensearch
+      - neo4j
+
+
 volumes:
   pg_data:
   neo4j_data:

@@ -33,6 +33,7 @@ class NormalizedEvent(BaseModel):
     process_pid: Optional[int] = None
     parent_process_name: Optional[str] = None
     parent_process_command_line: Optional[str] = None
+    parent_process_pid: Optional[int] = None
 
     # --- network context (populated when event_category == "network") ---
     source_ip: Optional[str] = None
@@ -100,6 +101,7 @@ def map_sysmon_event(raw: dict) -> NormalizedEvent:
         process_pid=raw.get("ProcessId"),
         parent_process_name=raw.get("ParentImage"),
         parent_process_command_line=raw.get("ParentCommandLine"),
+        parent_process_pid=raw.get("ParentProcessId"),
         source_ip=raw.get("SourceIp"),
         destination_ip=raw.get("DestinationIp"),
         destination_port=raw.get("DestinationPort"),
@@ -158,6 +160,7 @@ def map_mordor_event(raw: dict) -> Optional[NormalizedEvent]:
         process_pid=int(raw["ProcessId"]) if raw.get("ProcessId") not in (None, "") else None,
         parent_process_name=raw.get("ParentImage"),
         parent_process_command_line=raw.get("ParentCommandLine"),
+        parent_process_pid=int(raw["ParentProcessId"]) if raw.get("ParentProcessId") not in (None, "") else None,
         source_ip=raw.get("SourceIp"),
         destination_ip=raw.get("DestinationIp"),
         destination_port=int(raw["DestinationPort"]) if raw.get("DestinationPort") not in (None, "") else None,
