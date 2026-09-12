@@ -5,7 +5,8 @@ Loads all .yml rules from detection/rules/, compiles each to an OpenSearch
 (Lucene) query using pySigma + our field-mapping pipeline, then polls the
 logs-normalized index on an interval. Any newly-matched event since the
 rule's last run gets written to the `alerts` index with the rule's metadata
-attached (title, ATT&CK tags, severity).
+attached (title, ATT&CK tags, severity) and, when available, graph context
+(process ancestry + network activity) pulled from Neo4j.
 
 This is intentionally a polling loop, not a streaming detector, for Phase 1.
 Real-time/streaming detection (consuming directly off Kafka) is a reasonable
@@ -14,7 +15,7 @@ before the simpler version is trustworthy.
 """
 
 import glob
-import logging 
+import logging
 import os
 import re
 import time
@@ -25,6 +26,10 @@ from sigma.collection import SigmaCollection
 from sigma.backends.elasticsearch import LuceneBackend
 
 from .field_mapping import get_pipeline
+from .neo4j_client import get_driver
+from .graph_context import get_graph_context
+from .risk_engine import score_alert
+from .cti_enrichment import enrich_tags
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("detection-engine")
@@ -38,6 +43,7 @@ POLL_INTERVAL_SECONDS = int(os.getenv("POLL_INTERVAL_SECONDS", "15"))
 
 def get_client() -> OpenSearch:
     return OpenSearch(hosts=[OPENSEARCH_HOST], use_ssl=False, verify_certs=False)
+
 
 def sanitize_query(query: str) -> str:
     """
@@ -89,7 +95,7 @@ def load_compiled_rules() -> list[dict]:
     return compiled
 
 
-def run_rule_once(client: OpenSearch, rule: dict) -> int:
+def run_rule_once(client: OpenSearch, graph_driver, rule: dict) -> int:
     """
     Runs a single compiled rule against events newer than its last_run
     timestamp. Returns the number of alerts written.
@@ -112,19 +118,33 @@ def run_rule_once(client: OpenSearch, rule: dict) -> int:
     hits = response["hits"]["hits"]
     for hit in hits:
         event = hit["_source"]
+        event_id = event.get("event_id")
+
+        graph_context = get_graph_context(graph_driver, event_id) if event_id else {"ancestry": [], "network_activity": []}
+        risk_score, risk_breakdown = score_alert(rule["level"], graph_context)
+        mitre_techniques = enrich_tags(rule["tags"])
+
         alert_doc = {
             "alert_id": f"{rule['rule_id']}-{hit['_id']}",
             "rule_id": rule["rule_id"],
             "rule_title": rule["title"],
             "severity": rule["level"],
             "mitre_tags": rule["tags"],
+            "mitre_techniques": mitre_techniques,
             "detected_at": datetime.now(timezone.utc).isoformat(),
             "matched_event": event,
             "matched_event_id": hit["_id"],
+            "graph_context": graph_context,
+            "risk_score": risk_score,
+            "risk_breakdown": risk_breakdown,
         }
         client.index(index=ALERTS_INDEX, body=alert_doc)
-        log.info("ALERT [%s] %s matched event %s on host %s",
-                  rule["level"].upper(), rule["title"], event.get("event_id"), event.get("host_name"))
+
+        ancestry_summary = " -> ".join(
+            a["name"].split("\\")[-1] for a in graph_context["ancestry"] if a.get("name")
+        ) or "(no ancestry found in graph yet)"
+        log.info("ALERT [%s] risk=%d %s matched event %s on host %s | chain: %s",
+                  rule["level"].upper(), risk_score, rule["title"], event_id, event.get("host_name"), ancestry_summary)
 
     if hits:
         rule["last_run"] = hits[-1]["_source"]["timestamp"]
@@ -138,12 +158,13 @@ def run():
     log.info("Loaded %d rule(s)", len(rules))
 
     client = get_client()
+    graph_driver = get_driver()
     log.info("Detection engine running. Polling every %ss...", POLL_INTERVAL_SECONDS)
 
     while True:
         for rule in rules:
             try:
-                count = run_rule_once(client, rule)
+                count = run_rule_once(client, graph_driver, rule)
                 if count:
                     log.info("Rule '%s' produced %d new alert(s)", rule["title"], count)
             except Exception as e:  # noqa: BLE001 - keep the loop alive across transient errors

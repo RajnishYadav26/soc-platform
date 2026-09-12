@@ -1,0 +1,12 @@
+{
+  "T1003": {
+    "name": "OS Credential Dumping",
+    "url": "https://attack.mitre.org/techniques/T1003",
+    "short_description": "Adversaries may attempt to dump credentials to obtain account login and credential material, normally in the form of a hash or a clear text password."
+  },
+  "T1059.001": {
+    "name": "PowerShell",
+    "url": "https://attack.mitre.org/techniques/T1059/001",
+    "short_description": "Adversaries may abuse PowerShell commands and scripts for execution."
+  }
+}
