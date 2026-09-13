@@ -136,8 +136,11 @@ Ground every claim in the provided data. If evidence is thin (e.g. no network ac
         json={
             "contents": [{"parts": [{"text": prompt}]}],
             "systemInstruction": {"parts": [{"text": system_prompt}]},
-            "generationConfig": {"maxOutputTokens": 500},
-        },
+            "generationConfig": {
+                "maxOutputTokens": 2048,  # generous budget - this model spends real tokens on internal "thinking" (confirmed ~100+ tokens even for trivial prompts) before writing the visible answer, on top of the actual JSON output
+            },
+        },        
+        
         timeout=30,
     )
     if response.status_code != 200:
