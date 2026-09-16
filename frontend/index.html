@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOC Alert Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-raised: #1c2330;
+    --border: #2a3240;
+    --text: #e6edf3;
+    --text-muted: #8b98a5;
+    --text-faint: #5b6675;
+    --critical: #f85149;
+    --high: #f0883e;
+    --medium: #d29922;
+    --low: #58a6ff;
+    --accent: #7ee787;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 14px;
+  }
+
+  code, .mono {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+
+  header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    margin: 0;
+    color: var(--text);
+  }
+
+  #graph-stats {
+    display: flex;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  #graph-stats .stat-value {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: 400px 1fr;
+    height: calc(100vh - 49px);
+  }
+
+  #alert-list {
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+  }
+
+  .alert-row {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    border-left: 3px solid transparent;
+    cursor: pointer;
+  }
+
+  .alert-row:hover { background: var(--panel-raised); }
+  .alert-row.selected { background: var(--panel-raised); }
+
+  .alert-row.sev-critical, .alert-row.sev-high { border-left-color: var(--critical); }
+  .alert-row.sev-medium { border-left-color: var(--medium); }
+  .alert-row.sev-low, .alert-row.sev-unknown { border-left-color: var(--low); }
+
+  .alert-row-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4px;
+  }
+
+  .alert-title {
+    font-weight: 600;
+    font-size: 13.5px;
+  }
+
+  .risk-badge {
+    font-family: monospace;
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--critical);
+  }
+
+  .alert-meta {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  #detail {
+    overflow-y: auto;
+    padding: 28px 36px;
+  }
+
+  #detail .empty-state {
+    color: var(--text-faint);
+    margin-top: 80px;
+    text-align: center;
+  }
+
+  .detail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+  }
+
+  .detail-header h2 {
+    font-size: 20px;
+    margin: 0 0 6px 0;
+  }
+
+  .sev-pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+
+  .sev-pill.sev-critical, .sev-pill.sev-high { background: rgba(248,81,73,0.15); color: var(--critical); }
+  .sev-pill.sev-medium { background: rgba(210,153,34,0.15); color: var(--medium); }
+  .sev-pill.sev-low, .sev-pill.sev-unknown { background: rgba(88,166,255,0.15); color: var(--low); }
+
+  .big-risk-score {
+    font-size: 36px;
+    font-weight: 700;
+    font-family: monospace;
+    line-height: 1;
+  }
+
+  .risk-score-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: right;
+  }
+
+  section.block {
+    margin-bottom: 28px;
+  }
+
+  section.block h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+    margin: 0 0 12px 0;
+    font-weight: 600;
+  }
+
+  .risk-factor {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+
+  .risk-factor .points {
+    font-family: monospace;
+    color: var(--accent);
+    padding-left: 16px;
+    white-space: nowrap;
+  }
+
+  .technique-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+
+  .technique-card .tid {
+    font-family: monospace;
+    color: var(--low);
+    font-size: 12px;
+  }
+
+  .technique-card .tname {
+    font-weight: 600;
+    margin: 2px 0 4px 0;
+  }
+
+  .technique-card .tdesc {
+    color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .technique-card a {
+    color: var(--low);
+    font-size: 12px;
+  }
+
+  .ancestry-chain {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .ancestry-node {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px 14px;
+  }
+
+  .ancestry-node.inferred {
+    border-style: dashed;
+    opacity: 0.75;
+  }
+
+  .ancestry-node .pname {
+    font-family: monospace;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .ancestry-node .inferred-tag {
+    font-size: 10px;
+    color: var(--text-faint);
+    margin-left: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+
+  .ancestry-node .cmdline {
+    font-family: monospace;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 6px;
+    word-break: break-all;
+    line-height: 1.5;
+  }
+
+  .ancestry-arrow {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 12px;
+    padding: 4px 0;
+  }
+
+  .net-row {
+    font-family: monospace;
+    font-size: 13px;
+    padding: 6px 0;
+    color: var(--text);
+  }
+
+  .empty-note {
+    color: var(--text-faint);
+    font-size: 12.5px;
+    font-style: italic;
+  }
+
+  .llm-block {
+    background: var(--panel);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 4px 4px 0;
+    padding: 16px 18px;
+  }
+
+  .llm-block p {
+    margin: 0 0 12px 0;
+    line-height: 1.6;
+    font-size: 13.5px;
+  }
+
+  .llm-block .playbook-tag {
+    display: inline-block;
+    font-family: monospace;
+    background: rgba(126,231,135,0.12);
+    color: var(--accent);
+    padding: 3px 10px;
+    border-radius: 3px;
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+
+  .llm-caveat {
+    font-size: 11.5px;
+    color: var(--text-faint);
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SOC Alert Dashboard</h1>
+  <div id="graph-stats">Loading graph stats...</div>
+</header>
+
+<main>
+  <div id="alert-list">Loading alerts...</div>
+  <div id="detail"><div class="empty-state">Select an alert to see its full story.</div></div>
+</main>
+
+<script>
+const API_BASE = "http://localhost:8003";
+
+function sevClass(sev) {
+  const s = (sev || "unknown").toLowerCase();
+  return "sev-" + (["critical","high","medium","low"].includes(s) ? s : "unknown");
+}
+
+function timeAgo(iso) {
+  const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (diff < 60) return Math.floor(diff) + "s ago";
+  if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+  if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+  return Math.floor(diff / 86400) + "d ago";
+}
+
+async function loadGraphStats() {
+  try {
+    const stats = await (await fetch(`${API_BASE}/api/graph/stats`)).json();
+    const nodeCounts = (stats.nodes || []).map(n => `${n.count} ${n.label}`).join(" · ");
+    const relCounts = (stats.relationships || []).map(r => `${r.count} ${r.type}`).join(" · ");
+    document.getElementById("graph-stats").innerHTML =
+      `<span>${nodeCounts || "no nodes"}</span><span>${relCounts || "no relationships"}</span>`;
+  } catch (e) {
+    document.getElementById("graph-stats").textContent = "graph service unavailable";
+  }
+}
+
+async function loadAlerts() {
+  const listEl = document.getElementById("alert-list");
+  try {
+    const alerts = await (await fetch(`${API_BASE}/api/alerts`)).json();
+    if (!alerts.length) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:24px;">No alerts yet. Run the detection pipeline.</div>';
+      return;
+    }
+    listEl.innerHTML = alerts.map(a => `
+      <div class="alert-row ${sevClass(a.severity)}" data-id="${a.id}">
+        <div class="alert-row-top">
+          <span class="alert-title">${a.rule_title}</span>
+          <span class="risk-badge">${a.risk_score ?? "-"}</span>
+        </div>
+        <div class="alert-meta">
+          ${(a.matched_event && a.matched_event.host_name) || "unknown host"} · ${timeAgo(a.detected_at)}
+        </div>
+      </div>
+    `).join("");
+    listEl.querySelectorAll(".alert-row").forEach(row => {
+      row.addEventListener("click", () => selectAlert(row.dataset.id));
+    });
+  } catch (e) {
+    listEl.innerHTML = '<div class="empty-state" style="padding:24px;">Could not reach the API. Is it running?</div>';
+  }
+}
+
+async function selectAlert(id) {
+  document.querySelectorAll(".alert-row").forEach(r => r.classList.toggle("selected", r.dataset.id === id));
+
+  const alert = await (await fetch(`${API_BASE}/api/alerts/${id}`)).json();
+  const ev = alert.matched_event || {};
+  const graph = alert.graph_context || { ancestry: [], network_activity: [] };
+  const techniques = alert.mitre_techniques || [];
+  const risk = alert.risk_breakdown || [];
+  const llm = alert.llm_analysis;
+
+  const ancestryHtml = graph.ancestry.length
+    ? graph.ancestry.map((node, i) => `
+        ${i > 0 ? '<div class="ancestry-arrow">&uarr; spawned by</div>' : ''}
+        <div class="ancestry-node ${node.is_inferred ? 'inferred' : ''}">
+          <span class="pname">${(node.name || "?").split("\\\\").pop()}</span>
+          ${node.is_inferred ? '<span class="inferred-tag">inferred - creation event not observed</span>' : ''}
+          <div class="cmdline">${(node.command_line || "").slice(0, 300)}</div>
+        </div>
+      `).join("")
+    : '<div class="empty-note">No ancestry data available for this event yet.</div>';
+
+  const netHtml = graph.network_activity.length
+    ? graph.network_activity.map(n => `<div class="net-row">&rarr; ${n.destination_ip}:${n.port} (${n.protocol})</div>`).join("")
+    : '<div class="empty-note">No network activity observed.</div>';
+
+  const techHtml = techniques.length
+    ? techniques.map(t => `
+        <div class="technique-card">
+          <div class="tid">${t.id}</div>
+          <div class="tname">${t.name}</div>
+          <div class="tdesc">${t.short_description}</div>
+          <a href="${t.url}" target="_blank">${t.url}</a>
+        </div>
+      `).join("")
+    : '<div class="empty-note">No technique mapping available.</div>';
+
+  const riskHtml = risk.map(r => `
+    <div class="risk-factor"><span>${r.factor}</span><span class="points">+${r.points}</span></div>
+  `).join("");
+
+  const llmHtml = llm && !llm.parse_error ? `
+    <div class="llm-block">
+      <p>${llm.summary}</p>
+      <p><strong>ATT&amp;CK justification:</strong> ${llm.attack_mapping_justification}</p>
+      <div class="playbook-tag">${llm.suggested_playbook}</div>
+      <p style="margin-bottom:0;">${llm.playbook_justification}</p>
+      <div class="llm-caveat">AI-generated triage note - grounded in the structured data above, not a new source of truth. Verify before acting.</div>
+    </div>
+  ` : '<div class="empty-note">No LLM triage summary generated yet for this alert.</div>';
+
+  document.getElementById("detail").innerHTML = `
+    <div class="detail-header">
+      <div>
+        <h2>${alert.rule_title}</h2>
+        <span class="sev-pill ${sevClass(alert.severity)}">${alert.severity}</span>
+      </div>
+      <div>
+        <div class="big-risk-score">${alert.risk_score ?? "-"}</div>
+        <div class="risk-score-label">RISK SCORE</div>
+      </div>
+    </div>
+
+    <section class="block">
+      <h3>Risk Score Breakdown</h3>
+      ${riskHtml}
+    </section>
+
+    <section class="block">
+      <h3>Process Ancestry</h3>
+      <div class="ancestry-chain">${ancestryHtml}</div>
+    </section>
+
+    <section class="block">
+      <h3>Network Activity</h3>
+      ${netHtml}
+    </section>
+
+    <section class="block">
+      <h3>MITRE ATT&amp;CK Techniques</h3>
+      ${techHtml}
+    </section>
+
+    <section class="block">
+      <h3>LLM Triage Analysis</h3>
+      ${llmHtml}
+    </section>
+
+    <section class="block">
+      <h3>Matched Event (raw)</h3>
+      <div class="ancestry-node">
+        <div class="cmdline">host: ${ev.host_name || "-"} &nbsp;|&nbsp; user: ${ev.user_name || "-"} &nbsp;|&nbsp; process: ${ev.process_name || "-"}</div>
+        <div class="cmdline">${(ev.process_command_line || "").slice(0, 300)}</div>
+      </div>
+    </section>
+  `;
+}
+
+loadGraphStats();
+loadAlerts();
+setInterval(loadGraphStats, 15000);
+setInterval(loadAlerts, 15000);
+</script>
+
+</body>
+</html>

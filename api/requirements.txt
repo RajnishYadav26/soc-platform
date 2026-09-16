@@ -1,0 +1,4 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+opensearch-py==2.7.1
+requests==2.32.3
