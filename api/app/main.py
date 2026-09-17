@@ -1,21 +1,13 @@
 """
 Read-only API layer for the analyst dashboard.
-
-Exists because browsers can't query OpenSearch directly (no CORS headers
-configured on it, and we don't want to expose the raw OpenSearch port to
-a frontend anyway - even in local dev, "the browser talks directly to your
-data store" is a bad habit to build). This is a thin, deliberately minimal
-proxy: list alerts, get one alert's full detail, and pass through graph
-stats from the graph service. No auth yet - that's real Phase 5 scope
-(RBAC, sessions, the Postgres users/cases schema already sitting unused in
-docker-compose) and adding it now, before there's even a UI to protect,
-would be solving a problem that doesn't exist yet.
 """
 
 import os
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from opensearchpy import OpenSearch
 import requests
 
@@ -26,8 +18,8 @@ app = FastAPI(title="SOC Dashboard API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # local dev only - restrict this before any real deployment
-    allow_methods=["GET"],
+    allow_origins=["*"],
+    allow_methods=["GET", "PATCH"],
     allow_headers=["*"],
 )
 
@@ -43,7 +35,6 @@ def health():
 
 @app.get("/api/alerts")
 def list_alerts(size: int = 50):
-    """Returns recent alerts, newest first, trimmed to what the dashboard list view needs."""
     client = get_client()
     response = client.search(
         index="alerts",
@@ -55,6 +46,7 @@ def list_alerts(size: int = 50):
                 "rule_title", "severity", "risk_score", "detected_at",
                 "matched_event.host_name", "matched_event.process_name",
                 "mitre_techniques", "llm_analysis.summary",
+                "analyst_action",
             ],
         },
     )
@@ -63,7 +55,6 @@ def list_alerts(size: int = 50):
 
 @app.get("/api/alerts/{alert_id}")
 def get_alert(alert_id: str):
-    """Returns one alert's full detail - everything the detail panel needs."""
     client = get_client()
     try:
         response = client.get(index="alerts", id=alert_id)
@@ -72,9 +63,47 @@ def get_alert(alert_id: str):
     return {"id": response["_id"], **response["_source"]}
 
 
+class AnalystActionUpdate(BaseModel):
+    action: str  # "approved" | "rejected" | "handled"
+    note: str | None = None
+
+
+VALID_ACTIONS = {"approved", "rejected", "handled"}
+
+
+@app.patch("/api/alerts/{alert_id}/action")
+def update_analyst_action(alert_id: str, update: AnalystActionUpdate):
+    """
+    Records a human analyst's decision on an alert. This is the actual
+    human-in-the-loop step: the LLM in agents/summarize_alert.py only ever
+    SUGGESTS a playbook action, it never executes one - a real analyst
+    approving, rejecting, or marking an alert handled through this endpoint
+    is what turns a suggestion into a recorded decision. Nothing downstream
+    of this endpoint actually performs the action itself (e.g. isolating a
+    host) - that's real SOAR-executor scope, deliberately out of bounds for
+    this project per the same "no autonomous action" principle used
+    throughout.
+    """
+    if update.action not in VALID_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"action must be one of {VALID_ACTIONS}")
+
+    client = get_client()
+    try:
+        client.get(index="alerts", id=alert_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    doc_update = {
+        "analyst_action": update.action,
+        "analyst_note": update.note,
+        "analyst_action_at": datetime.now(timezone.utc).isoformat(),
+    }
+    client.update(index="alerts", id=alert_id, body={"doc": doc_update})
+    return {"id": alert_id, **doc_update}
+
+
 @app.get("/api/graph/stats")
 def graph_stats():
-    """Passes through the graph service's own stats endpoint - no duplicate logic here."""
     try:
         resp = requests.get(f"{GRAPH_SERVICE_URL}/graph/stats", timeout=5)
         resp.raise_for_status()
