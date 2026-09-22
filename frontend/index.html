@@ -312,6 +312,45 @@
     border-top: 1px solid var(--border);
     padding-top: 10px;
   }
+
+  .action-bar {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .action-btn {
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .action-btn:hover { background: var(--panel-raised); }
+
+  .action-btn.approve:hover { border-color: var(--accent); color: var(--accent); }
+  .action-btn.reject:hover { border-color: var(--critical); color: var(--critical); }
+  .action-btn.handled:hover { border-color: var(--low); color: var(--low); }
+
+  .action-status {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 3px 10px;
+    border-radius: 3px;
+    margin-top: 10px;
+  }
+
+  .action-status.approved { background: rgba(126,231,135,0.15); color: var(--accent); }
+  .action-status.rejected { background: rgba(248,81,73,0.15); color: var(--critical); }
+  .action-status.handled { background: rgba(88,166,255,0.15); color: var(--low); }
 </style>
 </head>
 <body>
@@ -385,6 +424,7 @@ async function selectAlert(id) {
   document.querySelectorAll(".alert-row").forEach(r => r.classList.toggle("selected", r.dataset.id === id));
 
   const alert = await (await fetch(`${API_BASE}/api/alerts/${id}`)).json();
+  const currentAlertId = id;
   const ev = alert.matched_event || {};
   const graph = alert.graph_context || { ancestry: [], network_activity: [] };
   const techniques = alert.mitre_techniques || [];
@@ -430,6 +470,15 @@ async function selectAlert(id) {
       <div class="llm-caveat">AI-generated triage note - grounded in the structured data above, not a new source of truth. Verify before acting.</div>
     </div>
   ` : '<div class="empty-note">No LLM triage summary generated yet for this alert.</div>';
+
+  const currentAction = alert.analyst_action;
+  const actionBarHtml = currentAction
+    ? `<div class="action-status ${currentAction}">${currentAction}${alert.analyst_note ? ' — ' + alert.analyst_note : ''}</div>`
+    : `<div class="action-bar">
+         <button class="action-btn approve" onclick="recordAction('${id}', 'approved')">Approve</button>
+         <button class="action-btn reject" onclick="recordAction('${id}', 'rejected')">Reject</button>
+         <button class="action-btn handled" onclick="recordAction('${id}', 'handled')">Mark Handled</button>
+       </div>`;
 
   document.getElementById("detail").innerHTML = `
     <div class="detail-header">
@@ -486,3 +535,5 @@ setInterval(loadAlerts, 15000);
 
 </body>
 </html>
+
+  
