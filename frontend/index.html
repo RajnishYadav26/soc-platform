@@ -524,7 +524,23 @@ async function selectAlert(id) {
         <div class="cmdline">${(ev.process_command_line || "").slice(0, 300)}</div>
       </div>
     </section>
+
+    <section class="block">
+      <h3>Analyst Action</h3>
+      ${actionBarHtml}
+    </section>
   `;
+}
+
+async function recordAction(id, action) {
+  const note = prompt(`Optional note for marking this alert as "${action}":`, "");
+  await fetch(`${API_BASE}/api/alerts/${id}/action`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, note: note || null }),
+  });
+  selectAlert(id);
+  loadAlerts();
 }
 
 loadGraphStats();
@@ -535,5 +551,3 @@ setInterval(loadAlerts, 15000);
 
 </body>
 </html>
-
-  
